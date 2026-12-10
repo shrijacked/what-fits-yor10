@@ -13,7 +13,7 @@ Identity already used to start the clock:
 - City you live in now
 - Bangalore / hybrid: Yes, Yes would relocate, or No
 - LinkedIn URL
-- GitHub profile URL. The code repository is separate and does not exist yet, because GitHub login on this machine is expired.
+- GitHub profile URL. This is your profile, separate from the project repository.
 - Résumé link that opens with no sign-in
 - Portfolio or personal site, if you want one
 - X handle, if you want one
@@ -26,13 +26,13 @@ Identity already used to start the clock:
 
 ## 1. Live link
 
-Filled in after deployment. If this line is still a blank, deployment has not been confirmed.
+https://what-fits-yor10.vercel.app
 
-Live URL:
+Checked on 11 Dec 2026: an anonymous request returned the app HTML with status 200, and `/yor10.geojson` returned 200. Vercel SSO protection was on after the first production deploy and was turned off so the link does not ask for a sign-in. The deployment id is `dpl_BvPPb6aVkVWN2YcvaT637vrF698V`, project `shrijaks-projects/what-fits-yor10`.
 
 ## 2. Repo
 
-Not created. `gh` is logged in as shrijacked and the token in the keyring is invalid. Run `gh auth login -h github.com`, then the public repo can be created from this folder.
+Public GitHub repo. Filled in after it is created and pushed. If this line is still a blank, the push has not happened.
 
 Repo URL:
 
@@ -52,7 +52,7 @@ Facts you can check against the code and the README, not a draft of this page: z
 
 ## 4. Transcripts
 
-The raw Cursor session for this application is one continuous chat. It starts with the connection to the hiring server and continues through planning and then through coding. The brief asks for two or three raw transcripts of the first sessions, through research and planning, and not the coding sessions. A redacted copy of the whole chat is in `transcripts/cursor-session.jsonl`. The only change from the session log is that the access key was replaced with `[redacted]`.
+There is one Cursor chat, not two or three sessions. `transcripts/cursor-session.jsonl` is the whole chat, 242 lines, from the hiring server through coding. `transcripts/cursor-planning.jsonl` is lines 1–52 of that file, copied verbatim, ending on the approval question and before any code was written. The approval click is not a user line in the log. The only edit is that the access key was replaced with `[redacted]`. The brief asks for the planning sessions, not the coding. Which file to link is still your call.
 
 What the AI missed, and how you knew:
 

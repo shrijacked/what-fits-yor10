@@ -4,6 +4,8 @@ A browser tool for one Bangkok zone: **ย.10**, high-density residential, in th
 
 Draw a plot, click the edge that faces the road, set the road width, and choose a condo or a house. The page shows the rules that cut the building, the volume those rules allow, and two schemes that fit, each with a pass/fail checklist. The outline can be any simple shape, including an L, and it can cross from one ย.10 subzone into another. The surrounding buildings are OpenStreetMap.
 
+Live: https://what-fits-yor10.vercel.app
+
 ## Run
 
 ```bash
