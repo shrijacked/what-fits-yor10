@@ -32,9 +32,9 @@ Checked on 11 Dec 2026: an anonymous request returned the app HTML with status 2
 
 ## 2. Repo
 
-Public GitHub repo. Filled in after it is created and pushed. If this line is still a blank, the push has not happened.
+https://github.com/shrijacked/what-fits-yor10
 
-Repo URL:
+Public. Pushed from this folder on the `main` branch. The GitHub account that owns it is the one logged in on this machine, `shrijacked`. The access key is not in the repo.
 
 ## 3. One-pager
 
