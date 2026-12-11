@@ -14,8 +14,8 @@ import {
   ringMulti,
   scaleAbout,
 } from "./geom";
-import { type BuildingType, type Frontage, type Storey, SIDE_SETBACK_NOTE, YOR10, frontSetbackM, useRules } from "./legal";
-import { type Scheme, studyPlot } from "./schemes";
+import { type BuildingType, type Frontage, type Storey, SIDE_SETBACK_NOTE, YOR10, frontSetbackDetail, frontSetbackM, useRules } from "./legal";
+import { type Scheme, clampFloorRequest, gateOutline, studyPlot } from "./schemes";
 import { type LngLat, type ZonePoly, plotInsideZone, toLngLat, toMetric, zoneCover, zonesFromGeoJson } from "./project";
 
 type Mode = "tower" | "second";
@@ -171,15 +171,21 @@ function render(): void {
   const frontM = frontSetbackM(width, rules.over8);
 
   let inside = false;
+  let gate: "cross" | "zone" | "ok" | "none" = "none";
   let study = null as ReturnType<typeof studyPlot> | null;
   let metric: Ring = [];
   if (closed && points.length >= 3 && zones.length > 0) {
     const oriented = orient(points, frontEdge);
     metric = oriented.metric;
-    inside = plotInsideZone(metric, cover);
+    gate = gateOutline(metric, plotInsideZone(metric, cover));
+    inside = gate === "ok";
     if (inside) {
+      if (floorsTouched) {
+        const clamped = String(clampFloorRequest(floors.value));
+        if (floors.value !== clamped) floors.value = clamped;
+      }
       const asked = floorsTouched ? Number(floors.value) : null;
-        study = studyPlot({
+      study = studyPlot({
         plot: metric,
         frontEdge: oriented.edge,
         roadWidth: width,
@@ -195,6 +201,7 @@ function render(): void {
 
   if (!zones.length) statusEl.textContent = "The Yor.10 boundary has not loaded. Designs stay off until it does.";
   else if (!closed) statusEl.textContent = drawing ? "Click corners. Close the plot when the outline is done." : "Draw a plot inside the brown zone, then click the edge that faces the road.";
+  else if (gate === "cross") statusEl.textContent = "The outline crosses itself. Redraw it so the edges do not cross.";
   else if (!inside) statusEl.textContent = "This plot is not entirely inside ย.10. Move it into the brown zone.";
   else if (study?.blocked) statusEl.textContent = study.blocked;
   else statusEl.textContent = "Drag a corner, or the road width. Both schemes update together.";
@@ -225,6 +232,8 @@ function render(): void {
   const items: { pass: boolean; name: string; detail: string }[] = [];
   if (!closed || !zones.length) {
     items.push({ pass: false, name: "Plot", detail: "Draw a closed plot inside ย.10." });
+  } else if (gate === "cross") {
+    items.push({ pass: false, name: "Outline", detail: "The outline crosses itself. Redraw it so the edges do not cross." });
   } else if (!inside) {
     items.push({ pass: false, name: "Zone", detail: "The whole plot has to sit inside ย.10. Crossing from one ย.10 subzone into another is allowed." });
   } else if (study?.blocked) {
@@ -233,9 +242,7 @@ function render(): void {
     const gfa = scheme.builtArea;
     items.push(
       { pass: true, name: "Zone", detail: "The whole plot is inside ย.10." },
-      { pass: true, name: "Front setback", detail: buildingType === "house"
-        ? `${frontM.toFixed(2)} m. A house kept at or under 8 m does not use the tall-building front setback. On a road of 6 m or more, clause 41's first sentence requires none.`
-        : `${frontM.toFixed(2)} m from the clicked edge. Clause 41, building over 8 m, road ${width.toFixed(1)} m.` },
+      { pass: true, name: "Front setback", detail: frontSetbackDetail(buildingType, frontM, width) },
       { pass: true, name: "Side and rear", detail: buildingType === "house"
         ? "Side and rear are 2 m. Clause 50, for a building at or under 9 m with windows."
         : SIDE_SETBACK_NOTE },
@@ -294,6 +301,9 @@ function paint(metric: Ring, study: ReturnType<typeof studyPlot> | null, scheme:
 
   const envelope = study?.envelope ?? [];
   (map.getSource("envelope") as maplibregl.GeoJSONSource).setData(storeyFeatures(envelope, "#c4a574"));
+  if (map.getLayer("scheme-3d")) {
+    map.setPaintProperty("scheme-3d", "fill-extrusion-color", active === "tower" ? "#1f3a5f" : "#8c4a2f");
+  }
   (map.getSource("scheme") as maplibregl.GeoJSONSource).setData(
     storeyFeatures(scheme?.storeys ?? [], active === "tower" ? "#1f3a5f" : "#8c4a2f"),
   );
@@ -333,15 +343,27 @@ function addLayers(): void {
     source: "hatch",
     paint: { "fill-color": "#2f6b45", "fill-opacity": 0.35 },
   });
+  // OpenFreeMap's building-3d layer ramps height with zoom. A bare ["get","height"]
+  // stays on the ground under WebKit, which is what Safari did. A constant color
+  // matches that layer too: a data-driven color on the same extrusion drops the height.
+  const extrude = (property: "height" | "base"): maplibregl.ExpressionSpecification => [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    14,
+    0,
+    14.05,
+    ["coalesce", ["to-number", ["get", property]], 0],
+  ];
   map.addLayer({
     id: "envelope-3d",
     type: "fill-extrusion",
     source: "envelope",
     paint: {
       "fill-extrusion-color": "#c4a574",
-      "fill-extrusion-height": ["get", "height"],
-      "fill-extrusion-base": ["get", "base"],
-      "fill-extrusion-opacity": 0.28,
+      "fill-extrusion-height": extrude("height"),
+      "fill-extrusion-base": extrude("base"),
+      "fill-extrusion-opacity": 0.35,
     },
   });
   map.addLayer({
@@ -349,10 +371,10 @@ function addLayers(): void {
     type: "fill-extrusion",
     source: "scheme",
     paint: {
-      "fill-extrusion-color": ["get", "color"],
-      "fill-extrusion-height": ["get", "height"],
-      "fill-extrusion-base": ["get", "base"],
-      "fill-extrusion-opacity": 0.92,
+      "fill-extrusion-color": "#1f3a5f",
+      "fill-extrusion-height": extrude("height"),
+      "fill-extrusion-base": extrude("base"),
+      "fill-extrusion-opacity": 1,
     },
   });
   map.addLayer({
@@ -436,7 +458,10 @@ async function loadZones(): Promise<void> {
     const features: Feature[] = zones.map((zone) => ({
       type: "Feature",
       properties: {},
-      geometry: { type: "Polygon", coordinates: [closeRing(zone.lng)] },
+      geometry: {
+        type: "Polygon",
+        coordinates: [closeRing(zone.lng), ...(zone.holesLng ?? []).map((ring) => closeRing(ring))],
+      },
     }));
     (map.getSource("zones") as maplibregl.GeoJSONSource).setData({
       type: "FeatureCollection",
@@ -463,6 +488,14 @@ function flyToLargest(): void {
   const at = toLngLat(interiorPoint(best.metric));
   map.flyTo({ center: at, zoom: 16, pitch: 58, duration: 800 });
 }
+
+document.querySelector("#panelToggle")!.addEventListener("click", () => {
+  const panel = document.querySelector("#panel")!;
+  const hidden = panel.classList.toggle("collapsed");
+  const button = document.querySelector("#panelToggle")!;
+  button.textContent = hidden ? "Show panel" : "Hide panel";
+  map.resize();
+});
 
 document.querySelector("#draw")!.addEventListener("click", () => {
   drawing = true;
@@ -597,11 +630,21 @@ map.on("mousemove", (event) => {
   });
 });
 
-map.on("mouseup", () => {
+function endDrag(): void {
   if (dragAt === null) return;
   dragAt = null;
+  if (dragFrame) {
+    cancelAnimationFrame(dragFrame);
+    dragFrame = 0;
+  }
   map.dragPan.enable();
-});
+  render();
+}
+
+map.on("mouseup", endDrag);
+window.addEventListener("mouseup", endDrag);
+window.addEventListener("pointerup", endDrag);
+window.addEventListener("pointercancel", endDrag);
 
 map.on("dblclick", (event) => {
   if (!drawing) return;

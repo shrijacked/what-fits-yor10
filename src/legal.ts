@@ -37,6 +37,18 @@ export const SIDE_SETBACK_NOTE =
  * Tall buildings use Ministerial Regulation 55, clause 41, second paragraph.
  * The centerline is half the road width outside the clicked edge.
  */
+export function frontSetbackDetail(type: BuildingType, frontM: number, roadWidthM: number): string {
+  const metres = frontM.toFixed(2);
+  if (type === "house") {
+    const lead = `${metres} m. A house kept at or under 8 m does not use the tall-building front setback.`;
+    if (roadWidthM < 6) {
+      return `${lead} On a road under 6 m, clause 41's first sentence requires 3 m from the centerline.`;
+    }
+    return `${lead} On a road of 6 m or more, clause 41's first sentence requires none.`;
+  }
+  return `${metres} m from the clicked edge. Clause 41, building over 8 m, road ${roadWidthM.toFixed(1)} m.`;
+}
+
 export function frontSetbackM(roadWidthM: number, over8m: boolean): number {
   if (!(roadWidthM > 0)) return 0;
   if (!over8m) {

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { coveredBy, multiArea, ringArea } from "../src/geom";
-import { YOR10, frontSetbackM, heightCapAt, legalFootprint } from "../src/legal";
-import { plotInsideZone, zoneCover, type ZonePoly } from "../src/project";
-import { studyPlot } from "../src/schemes";
+import yor10Raw from "../public/yor10.geojson?raw";
+import { coveredBy, interiorPoint, multiArea, ringArea } from "../src/geom";
+import { YOR10, frontSetbackDetail, frontSetbackM, heightCapAt, legalFootprint } from "../src/legal";
+import { plotInsideZone, zoneCover, zonesFromGeoJson, type ZonePoly } from "../src/project";
+import { gateOutline, studyPlot } from "../src/schemes";
 
 const rect = [
   { x: 0, y: 0 },
@@ -153,6 +154,71 @@ describe("metric footprint", () => {
     expect(study.tower).toBeNull();
   });
 
+  it("names the under-6 m house setback instead of the none-required sentence", () => {
+    expect(frontSetbackDetail("house", 1, 4)).toContain("under 6 m");
+    expect(frontSetbackDetail("house", 1, 4)).not.toContain("requires none");
+    expect(frontSetbackDetail("house", 0, 16)).toContain("requires none");
+  });
+
+  it("reports a crossing outline before the zone test", () => {
+    const bowtie = [
+      { x: 0, y: 0 },
+      { x: 30, y: 30 },
+      { x: 30, y: 0 },
+      { x: 0, y: 30 },
+    ];
+    expect(gateOutline(bowtie, false)).toBe("cross");
+    expect(gateOutline(bowtie, true)).toBe("cross");
+    expect(gateOutline(rect, false)).toBe("zone");
+    expect(gateOutline(rect, true)).toBe("ok");
+  });
+
+  it("keeps a plot out of a zone hole and inside the rest of the ring", () => {
+    const outer = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 },
+    ];
+    const hole = [
+      { x: 40, y: 40 },
+      { x: 40, y: 60 },
+      { x: 60, y: 60 },
+      { x: 60, y: 40 },
+    ];
+    const zone: ZonePoly = { lng: [], metric: outer, holes: [hole] };
+    const cover = zoneCover([zone]);
+    const inHole = [
+      { x: 45, y: 45 },
+      { x: 55, y: 45 },
+      { x: 55, y: 55 },
+      { x: 45, y: 55 },
+    ];
+    const inRing = [
+      { x: 10, y: 10 },
+      { x: 20, y: 10 },
+      { x: 20, y: 20 },
+      { x: 10, y: 20 },
+    ];
+    expect(plotInsideZone(inHole, cover)).toBe(false);
+    expect(plotInsideZone(inRing, cover)).toBe(true);
+  });
+
+  it("refuses a plot inside a real Yor.10 interior ring", () => {
+    const zones = zonesFromGeoJson(JSON.parse(yor10Raw));
+    const holed = zones.find((zone) => (zone.holes?.length ?? 0) > 0);
+    expect(holed?.holes?.[0]).toBeTruthy();
+    const cover = zoneCover(zones);
+    const c = interiorPoint(holed!.holes![0]);
+    const plot = [
+      { x: c.x - 8, y: c.y - 8 },
+      { x: c.x + 8, y: c.y - 8 },
+      { x: c.x + 8, y: c.y + 8 },
+      { x: c.x - 8, y: c.y + 8 },
+    ];
+    expect(plotInsideZone(plot, cover)).toBe(false);
+  });
+
   it("requires the whole plot to sit inside the zone", () => {
     const zone = [
       { x: -10, y: -10 },
@@ -213,6 +279,20 @@ describe("two schemes", () => {
     const ys = house.footprint!.flatMap((poly) => poly[0].map((p) => p.y));
     expect(Math.min(...ys)).toBeCloseTo(0, 1);
     expect(multiArea(house.footprint!)).toBeGreaterThan(multiArea(condo.footprint!));
+  });
+
+  it("keeps the allowed envelope inside the floor-area cap", () => {
+    const env = study.envelope.reduce((sum, storey) => sum + storey.area, 0);
+    expect(env).toBeLessThanOrEqual(YOR10.far * study.plotArea + 1);
+    expect(env).toBeGreaterThan(0);
+  });
+
+  it("draws one floor when the request is below 1", () => {
+    const zero = studyPlot({ plot: rect, frontEdge: 0, roadWidth: 16, requestedFloors: 0 });
+    const negative = studyPlot({ plot: rect, frontEdge: 0, roadWidth: 16, requestedFloors: -3 });
+    expect(zero.tower!.storeys).toHaveLength(1);
+    expect(negative.tower!.storeys).toHaveLength(1);
+    expect(zero.tower!.requestedFloors).toBe(1);
   });
 
   it("fails FAR when the requested floors exceed the cap, without growing the drawn mass", () => {

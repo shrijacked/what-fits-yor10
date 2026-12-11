@@ -13,6 +13,20 @@ body { overflow: hidden; }
 
 #map { position: absolute; inset: 0; }
 
+#panelToggle {
+  position: absolute;
+  z-index: 3;
+  top: 16px;
+  left: 16px;
+  border: 1px solid #1c1915;
+  background: #f7f4ee;
+  color: #1c1915;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+#panel.collapsed { display: none; }
+
 #panel header {
   position: relative;
   margin: 0 0 14px;
@@ -143,5 +157,16 @@ input[type="range"] { width: 100%; accent-color: #8c4a2f; }
 #checks em { display: block; font-style: normal; color: #5c564c; font-size: 13px; }
 
 footer { color: #5c564c; font-size: 12px; }
+
+@media (max-width: 720px) {
+  #panel {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 42vh;
+  }
+}
 
 .maplibregl-ctrl-attrib { font-size: 11px; }

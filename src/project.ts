@@ -25,7 +25,12 @@ export function toLngLat(p: Pt): LngLat {
   return [lng, lat];
 }
 
-export type ZonePoly = { lng: LngLat[]; metric: Ring };
+export type ZonePoly = {
+  lng: LngLat[];
+  metric: Ring;
+  holes?: Ring[];
+  holesLng?: LngLat[][];
+};
 
 type GeoJson = {
   type: string;
@@ -33,12 +38,15 @@ type GeoJson = {
   coordinates?: number[][][] | number[][][][];
 };
 
-function ringsOf(geometry: { type: string; coordinates: number[][][] | number[][][][] }): number[][][] {
-  if (geometry.type === "Polygon") return [geometry.coordinates[0] as number[][]];
-  if (geometry.type === "MultiPolygon") {
-    return (geometry.coordinates as number[][][][]).map((poly) => poly[0]);
-  }
+function polygonsOf(geometry: { type: string; coordinates: number[][][] | number[][][][] }): number[][][][] {
+  if (geometry.type === "Polygon") return [geometry.coordinates as number[][][]];
+  if (geometry.type === "MultiPolygon") return geometry.coordinates as number[][][][];
   return [];
+}
+
+function clockwise(ring: Ring): Ring {
+  const ccw = ensureCCW(ring);
+  return [...ccw].reverse();
 }
 
 function asLngLatRing(ring: number[][]): LngLat[] | null {
@@ -63,20 +71,34 @@ export function zonesFromGeoJson(raw: GeoJson): ZonePoly[] {
   const zones: ZonePoly[] = [];
   for (const geometry of geometries) {
     if (!geometry || (geometry.type !== "Polygon" && geometry.type !== "MultiPolygon")) continue;
-    for (const ring of ringsOf(geometry as { type: string; coordinates: number[][][] | number[][][][] })) {
-      const lng = asLngLatRing(ring);
+    for (const polygon of polygonsOf(geometry as { type: string; coordinates: number[][][] | number[][][][] })) {
+      const lng = asLngLatRing(polygon[0] ?? []);
       if (!lng) continue;
       const metric = ensureCCW(lng.map(([lo, la]) => toMetric(lo, la)));
       if (ringArea(metric) < 10) continue;
-      zones.push({ lng, metric });
+      const holesLng: LngLat[][] = [];
+      const holes: Ring[] = [];
+      for (const hole of polygon.slice(1)) {
+        const holeLng = asLngLatRing(hole);
+        if (!holeLng) continue;
+        const holeMetric = clockwise(holeLng.map(([lo, la]) => toMetric(lo, la)));
+        if (ringArea(holeMetric) < 10) continue;
+        holesLng.push(holeLng);
+        holes.push(holeMetric);
+      }
+      zones.push({ lng, metric, holes, holesLng });
     }
   }
   return zones;
 }
 
-/** One shape for every ย.10 subzone, so a plot may cross a subzone line. */
+function withHoles(outer: Ring, holes: Ring[]): Multi {
+  return [[ensureCCW(outer), ...holes.map(clockwise)]];
+}
+
+/** One shape for every ย.10 subzone, so a plot may cross a subzone line. Holes stay open. */
 export function zoneCover(zones: ZonePoly[]): Multi {
-  return unionMulti(zones.map((zone) => ringMulti(zone.metric)));
+  return unionMulti(zones.map((zone) => withHoles(zone.metric, zone.holes ?? [])));
 }
 
 export function plotInsideZone(plot: Ring, cover: Multi): boolean {

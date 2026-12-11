@@ -1,4 +1,5 @@
 import {
+  selfIntersects,
   type Multi,
   type Pt,
   type Ring,
@@ -11,7 +12,6 @@ import {
   ringArea,
   ringMulti,
   scaleAbout,
-  selfIntersects,
   squareAbout,
   sub,
 } from "./geom";
@@ -80,7 +80,7 @@ function makeScheme(
   let asked = requestedFloors ?? legal;
   if (!Number.isFinite(asked)) asked = legal;
   asked = Math.floor(asked);
-  if (asked < 1) asked = legal;
+  if (asked < 1) asked = 1;
   const drawn = asked < legal ? storeys.slice(0, asked) : storeys;
   const ground = drawn[0]?.area ?? unclipped;
   const built = builtArea(drawn);
@@ -341,9 +341,24 @@ export function studyPlot(input: {
     front,
     tower: towerScheme(footprint, front, floorHeight, plotArea, asked, rules.maxTop),
     second: courtOrSlab(footprint, front, floorHeight, plotArea, asked, rules.maxTop),
-    envelope: stackStoreys(footprint, front, floorHeight, plotArea, false, rules.maxTop),
+    envelope: stackStoreys(footprint, front, floorHeight, plotArea, true, rules.maxTop),
     blocked: null,
   };
+}
+
+/** A crossing outline is reported before the zone test, even if the bowtie also falls outside the zone. */
+export function gateOutline(plot: Ring, insideZone: boolean): "cross" | "zone" | "ok" {
+  if (plot.length >= 3 && selfIntersects(plot)) return "cross";
+  if (!insideZone) return "zone";
+  return "ok";
+}
+
+export function clampFloorRequest(raw: string): number {
+  const trimmed = raw.trim();
+  if (trimmed === "") return 1;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 1) return 1;
+  return Math.min(160, Math.floor(value));
 }
 
 export function farLimit(plotArea: number): number {
